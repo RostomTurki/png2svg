@@ -543,6 +543,197 @@ def _(generate_hexagonal_mosaic_svg, image, mo, radius_slider):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ####step 8.3 - Coverage percentage
+    """)
+    return
+
+
+@app.cell
+def _():
+    import numpy as np
+    from PIL import ImageDraw
+
+    return ImageDraw, np
+
+
+@app.cell
+def _(Image, ImageDraw, calculate_hexagon_centres, calculate_hexagon_vertices):
+    def render_hexagonal_mosaic(image, radius):
+        """Render a raster preview using the SVG mosaic geometry."""
+
+        if image is None:
+            return None
+
+        mosaic = Image.new(
+            "RGB",
+            image.size,
+            (255, 255, 255),
+        )
+
+        draw = ImageDraw.Draw(mosaic)
+
+        centres = calculate_hexagon_centres(
+            image.width,
+            image.height,
+            radius,
+        )
+
+        colour_samples = sample_hexagon_colours(
+            image,
+            centres,
+        )
+
+        for x, y, colour in colour_samples:
+            vertices = calculate_hexagon_vertices(
+                x,
+                y,
+                radius,
+            )
+
+            points = [
+                (round(vertex_x), round(vertex_y))
+                for vertex_x, vertex_y in vertices
+            ]
+
+            draw.polygon(
+                points,
+                fill=colour,
+                outline=colour,
+                width=2,
+            )
+
+        return mosaic
+
+    return (render_hexagonal_mosaic,)
+
+
+@app.cell
+def _(np, render_hexagonal_mosaic):
+    def calculate_mosaic_similarity(
+        source_image,
+        radius,
+        tolerance=20,
+    ):
+        """Compare the original image with the raster mosaic preview."""
+
+        if source_image is None:
+            return None
+
+        rendered_image = render_hexagonal_mosaic(
+            source_image,
+            radius,
+        )
+
+        source_array = np.asarray(
+            source_image.convert("RGB"),
+            dtype=np.int16,
+        )
+
+        rendered_array = np.asarray(
+            rendered_image,
+            dtype=np.int16,
+        )
+
+        pixel_errors = np.abs(
+            source_array - rendered_array
+        )
+
+        # Percentage of pixels with identical RGB values.
+        exact_pixels = np.all(
+            pixel_errors == 0,
+            axis=2,
+        )
+
+        exact_match = float(
+            np.mean(exact_pixels) * 100
+        )
+
+        # Percentage of pixels with an average RGB error <= tolerance.
+        average_pixel_error = np.mean(
+            pixel_errors,
+            axis=2,
+        )
+
+        approximate_pixels = (
+            average_pixel_error <= tolerance
+        )
+
+        approximate_match = float(
+            np.mean(approximate_pixels) * 100
+        )
+
+        # Average absolute error across all RGB channels.
+        mean_error = float(
+            np.mean(pixel_errors)
+        )
+
+        colour_similarity = (
+            1 - mean_error / 255
+        ) * 100
+
+        return {
+            "rendered_image": rendered_image,
+            "exact_match": exact_match,
+            "approximate_match": approximate_match,
+            "mean_error": mean_error,
+            "colour_similarity": colour_similarity,
+        }
+
+
+    print("Similarity functions defined successfully.")
+    return (calculate_mosaic_similarity,)
+
+
+@app.cell
+def _(calculate_mosaic_similarity, image, mo, radius_slider):
+    mosaic_similarity_result = calculate_mosaic_similarity(
+        image,
+        radius_slider.value,
+    )
+
+    if mosaic_similarity_result is None:
+        similarity_output = mo.md(
+            "Upload an image to calculate similarity."
+        )
+    else:
+        similarity_output = mo.vstack([
+            mo.md(
+                f"""
+                ### Image similarity results
+
+                **Exact pixel match:** {mosaic_similarity_result["exact_match"]:.2f}%
+
+                **Approximate pixel match:** {mosaic_similarity_result["approximate_match"]:.2f}%
+
+                **Colour similarity score:** {mosaic_similarity_result["colour_similarity"]:.2f}%
+
+                **Mean RGB error:** {mosaic_similarity_result["mean_error"]:.2f} / 255
+
+                **Hexagon radius:** {radius_slider.value} pixels
+                """
+            ),
+            mo.hstack([
+                mo.vstack([
+                    mo.md("### Original PNG"),
+                    mo.image(image, width=420),
+                ]),
+                mo.vstack([
+                    mo.md("### Mosaic preview"),
+                    mo.image(
+                        mosaic_similarity_result["rendered_image"],
+                        width=420,
+                    ),
+                ]),
+            ], gap=1, align="start"),
+        ])
+
+    similarity_output
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     ###Step 9 — Download the SVG
     """)
     return
@@ -559,7 +750,7 @@ def _(comparison_svg, mo, radius_slider):
         )
     else:
         download_control = mo.md(
-    
+
             "Upload an image to enable the SVG download."
         )
 
