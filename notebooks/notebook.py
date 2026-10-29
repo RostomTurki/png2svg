@@ -129,21 +129,28 @@ def _(mo):
 @app.cell
 def _(math):
     def calculate_hexagon_centres(width, height, radius):
-        """Return the centres of a flat-top hexagonal grid."""
+        """Return hexagon centres covering the entire rectangular canvas."""
+
         horizontal_step = 1.5 * radius
         vertical_step = math.sqrt(3) * radius
 
         centres = []
+
         column = 0
-        x = radius
+        x = 0.0
 
-        while x < width:
-            y = radius
+        # Extend columns beyond the right edge.
+        while x < width + radius:
 
+            # Start above the canvas to cover the top edge.
+            y = -vertical_step
+
+            # Stagger alternate columns vertically.
             if column % 2 == 1:
                 y += vertical_step / 2
 
-            while y < height:
+            # Extend rows beyond the bottom edge.
+            while y < height + vertical_step:
                 centres.append((x, y))
                 y += vertical_step
 
@@ -166,15 +173,27 @@ def _(mo):
 @app.cell
 def _(calculate_hexagon_centres):
     def test_calculate_hexagon_centres():
-        test_centres = calculate_hexagon_centres(100, 80, 10)
+        width = 900
+        height = 506
+        radius = 13
 
-        assert len(test_centres) > 0
+        centres = calculate_hexagon_centres(
+            width,
+            height,
+            radius,
+        )
 
-        for centre_x, centre_y in test_centres:
-            assert 0 <= centre_x < 100
-            assert 0 <= centre_y < 80
+        assert len(centres) > 0
 
-        assert calculate_hexagon_centres(0, 0, 10) == []
+        # The grid includes a centre at the top-left corner.
+        assert (0.0, 0.0) in centres
+
+        # The grid extends above and below the canvas.
+        assert any(y < 0 for x, y in centres)
+        assert any(y > height for x, y in centres)
+
+        # At least one hexagon reaches beyond the right edge.
+        assert max(x for x, y in centres) + radius >= width
 
         print("Step 4 tests passed.")
 
@@ -540,6 +559,7 @@ def _(comparison_svg, mo, radius_slider):
         )
     else:
         download_control = mo.md(
+    
             "Upload an image to enable the SVG download."
         )
 
