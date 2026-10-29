@@ -46,10 +46,7 @@ def _(Image, image_file, io, mo):
 
         result = mo.vstack(
             [
-                mo.md(
-                    f"**File name:** "
-                    f"`{getattr(uploaded_file, 'name', 'Uploaded image')}`"
-                ),
+                mo.md(f"**File name:** `{getattr(uploaded_file, 'name', 'Uploaded image')}`"),
                 mo.md(f"**Dimensions:** {image.width} × {image.height} pixels"),
                 mo.image(image, width=600),
             ]
@@ -105,14 +102,10 @@ def _(calculate_hexagon_vertices, math):
         assert len(test_vertices) == 6
 
         for vertex_x, vertex_y in test_vertices:
-            distance = math.sqrt(
-                (vertex_x - 100) ** 2
-                + (vertex_y - 100) ** 2
-            )
+            distance = math.sqrt((vertex_x - 100) ** 2 + (vertex_y - 100) ** 2)
             assert math.isclose(distance, 10, abs_tol=1e-9)
 
         print("Step 3 tests passed.")
-
 
     test_calculate_hexagon_vertices()
     return
@@ -141,7 +134,6 @@ def _(math):
 
         # Extend columns beyond the right edge.
         while x < width + radius:
-
             # Start above the canvas to cover the top edge.
             y = -vertical_step
 
@@ -196,7 +188,6 @@ def _(calculate_hexagon_centres):
         assert max(x for x, y in centres) + radius >= width
 
         print("Step 4 tests passed.")
-
 
     test_calculate_hexagon_centres()
     return
@@ -255,7 +246,6 @@ def _(Image):
 
         print("Step 5 tests passed.")
 
-
     test_sample_hexagon_colours()
     return
 
@@ -272,10 +262,7 @@ def _(mo):
 def create_svg_polygon(vertices, colour):
     """Create an SVG polygon without visible gaps between hexagons."""
 
-    points = " ".join(
-        f"{x:.6f},{y:.6f}"
-        for x, y in vertices
-    )
+    points = " ".join(f"{x:.6f},{y:.6f}" for x, y in vertices)
 
     red, green, blue = colour
     fill = f"rgb({red},{green},{blue})"
@@ -313,7 +300,6 @@ def _(calculate_hexagon_vertices):
 
         print("Step 6 tests passed.")
 
-
     test_create_svg_polygon()
     return
 
@@ -335,11 +321,13 @@ def assemble_svg(width, height, polygons):
         f'viewBox="0 0 {width} {height}">'
     )
 
-    return "\n".join([
-        header,
-        *polygons,
-        "</svg>",
-    ])
+    return "\n".join(
+        [
+            header,
+            *polygons,
+            "</svg>",
+        ]
+    )
 
 
 @app.cell(hide_code=True)
@@ -359,13 +347,12 @@ def _():
             ['<polygon points="0,0 10,0 5,10" fill="red"/>'],
         )
 
-        assert '<svg ' in test_svg
+        assert "<svg " in test_svg
         assert 'width="100" height="80"' in test_svg
-        assert '<polygon ' in test_svg
+        assert "<polygon " in test_svg
         assert test_svg.endswith("</svg>")
 
         print("Step 7 tests passed.")
-
 
     test_assemble_svg()
     return
@@ -455,7 +442,6 @@ def _(Image, generate_hexagonal_mosaic_svg):
 
         print("Step 8 tests passed.")
 
-
     test_generate_mosaic()
     return
 
@@ -494,14 +480,19 @@ def _(mo):
         label="Default radius",
     )
 
-    mo.vstack([
-        mo.md("### Configure the hexagon radius"),
-        mo.hstack([
-            radius_start_input,
-            radius_end_input,
-            radius_default_input,
-        ], gap=1),
-    ])
+    mo.vstack(
+        [
+            mo.md("### Configure the hexagon radius"),
+            mo.hstack(
+                [
+                    radius_start_input,
+                    radius_end_input,
+                    radius_default_input,
+                ],
+                gap=1,
+            ),
+        ]
+    )
     return radius_default_input, radius_end_input, radius_start_input
 
 
@@ -543,13 +534,14 @@ def _(mo, radius_default_input, radius_end_input, radius_start_input):
             full_width=True,
         )
 
-        radius_slider_output = mo.vstack([
-            mo.md(
-                "**Invalid range:** the starting radius "
-                "must be smaller than the ending radius."
-            ),
-            radius_slider,
-        ])
+        radius_slider_output = mo.vstack(
+            [
+                mo.md(
+                    "**Invalid range:** the starting radius must be smaller than the ending radius."
+                ),
+                radius_slider,
+            ]
+        )
 
     radius_slider_output
     return (radius_slider,)
@@ -565,11 +557,9 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(generate_hexagonal_mosaic_svg, image, mo, radius_slider):
-    comparison_svg, comparison_hexagon_count = (
-        generate_hexagonal_mosaic_svg(
-            image,
-            radius_slider.value,
-        )
+    comparison_svg, comparison_hexagon_count = generate_hexagonal_mosaic_svg(
+        image,
+        radius_slider.value,
     )
 
     if image is not None and comparison_svg is not None:
@@ -579,32 +569,37 @@ def _(generate_hexagonal_mosaic_svg, image, mo, radius_slider):
             1,
         )
 
-        original_panel = mo.vstack([
-            mo.md("### Original image"),
-            mo.image(image, width=420),
-        ])
+        original_panel = mo.vstack(
+            [
+                mo.md("### Original image"),
+                mo.image(image, width=420),
+            ]
+        )
 
-        mosaic_panel = mo.vstack([
-            mo.md("### Generated SVG"),
-            mo.Html(responsive_svg),
-        ])
+        mosaic_panel = mo.vstack(
+            [
+                mo.md("### Generated SVG"),
+                mo.Html(responsive_svg),
+            ]
+        )
 
-        comparison_result = mo.vstack([
-            mo.md(
-                f"**Selected radius:** {radius_slider.value} pixels\n\n"
-                f"**Number of hexagons:** "
-                f"{comparison_hexagon_count:,}"
-            ),
-            mo.hstack(
-                [original_panel, mosaic_panel],
-                gap=1,
-                align="start",
-            ),
-        ])
+        comparison_result = mo.vstack(
+            [
+                mo.md(
+                    f"**Selected radius:** {radius_slider.value} pixels\n\n"
+                    f"**Number of hexagons:** "
+                    f"{comparison_hexagon_count:,}"
+                ),
+                mo.hstack(
+                    [original_panel, mosaic_panel],
+                    gap=1,
+                    align="start",
+                ),
+            ]
+        )
     else:
         comparison_result = mo.md(
-            "Upload an image to compare the original "
-            "with the generated hexagonal mosaic."
+            "Upload an image to compare the original with the generated hexagonal mosaic."
         )
 
     comparison_result
@@ -661,10 +656,7 @@ def _(Image, ImageDraw, calculate_hexagon_centres, calculate_hexagon_vertices):
                 radius,
             )
 
-            points = [
-                (round(vertex_x), round(vertex_y))
-                for vertex_x, vertex_y in vertices
-            ]
+            points = [(round(vertex_x), round(vertex_y)) for vertex_x, vertex_y in vertices]
 
             draw.polygon(
                 points,
@@ -705,9 +697,7 @@ def _(np, render_hexagonal_mosaic):
             dtype=np.int16,
         )
 
-        pixel_errors = np.abs(
-            source_array - rendered_array
-        )
+        pixel_errors = np.abs(source_array - rendered_array)
 
         # Percentage of pixels with identical RGB values.
         exact_pixels = np.all(
@@ -715,9 +705,7 @@ def _(np, render_hexagonal_mosaic):
             axis=2,
         )
 
-        exact_match = float(
-            np.mean(exact_pixels) * 100
-        )
+        exact_match = float(np.mean(exact_pixels) * 100)
 
         # Percentage of pixels with an average RGB error <= tolerance.
         average_pixel_error = np.mean(
@@ -725,22 +713,14 @@ def _(np, render_hexagonal_mosaic):
             axis=2,
         )
 
-        approximate_pixels = (
-            average_pixel_error <= tolerance
-        )
+        approximate_pixels = average_pixel_error <= tolerance
 
-        approximate_match = float(
-            np.mean(approximate_pixels) * 100
-        )
+        approximate_match = float(np.mean(approximate_pixels) * 100)
 
         # Average absolute error across all RGB channels.
-        mean_error = float(
-            np.mean(pixel_errors)
-        )
+        mean_error = float(np.mean(pixel_errors))
 
-        colour_similarity = (
-            1 - mean_error / 255
-        ) * 100
+        colour_similarity = (1 - mean_error / 255) * 100
 
         return {
             "rendered_image": rendered_image,
@@ -749,7 +729,6 @@ def _(np, render_hexagonal_mosaic):
             "mean_error": mean_error,
             "colour_similarity": colour_similarity,
         }
-
 
     print("Similarity functions defined successfully.")
     return (calculate_mosaic_similarity,)
@@ -763,13 +742,12 @@ def _(calculate_mosaic_similarity, image, mo, radius_slider):
     )
 
     if mosaic_similarity_result is None:
-        similarity_output = mo.md(
-            "Upload an image to calculate similarity."
-        )
+        similarity_output = mo.md("Upload an image to calculate similarity.")
     else:
-        similarity_output = mo.vstack([
-            mo.md(
-                f"""
+        similarity_output = mo.vstack(
+            [
+                mo.md(
+                    f"""
                 ### Image similarity results
 
                 **Exact pixel match:** {mosaic_similarity_result["exact_match"]:.2f}%
@@ -782,21 +760,30 @@ def _(calculate_mosaic_similarity, image, mo, radius_slider):
 
                 **Hexagon radius:** {radius_slider.value} pixels
                 """
-            ),
-            mo.hstack([
-                mo.vstack([
-                    mo.md("### Original PNG"),
-                    mo.image(image, width=420),
-                ]),
-                mo.vstack([
-                    mo.md("### Mosaic preview"),
-                    mo.image(
-                        mosaic_similarity_result["rendered_image"],
-                        width=420,
-                    ),
-                ]),
-            ], gap=1, align="start"),
-        ])
+                ),
+                mo.hstack(
+                    [
+                        mo.vstack(
+                            [
+                                mo.md("### Original PNG"),
+                                mo.image(image, width=420),
+                            ]
+                        ),
+                        mo.vstack(
+                            [
+                                mo.md("### Mosaic preview"),
+                                mo.image(
+                                    mosaic_similarity_result["rendered_image"],
+                                    width=420,
+                                ),
+                            ]
+                        ),
+                    ],
+                    gap=1,
+                    align="start",
+                ),
+            ]
+        )
 
     similarity_output
     return
@@ -821,23 +808,22 @@ def _(calculate_mosaic_similarity, image):
                 radius,
             )
 
-            radius_scan_data.append({
-                "radius": radius,
-                "exact_match": scores["exact_match"],
-                "approximate_match": scores["approximate_match"],
-                "colour_similarity": scores["colour_similarity"],
-                "mean_error": scores["mean_error"],
-            })
+            radius_scan_data.append(
+                {
+                    "radius": radius,
+                    "exact_match": scores["exact_match"],
+                    "approximate_match": scores["approximate_match"],
+                    "colour_similarity": scores["colour_similarity"],
+                    "mean_error": scores["mean_error"],
+                }
+            )
 
         best_radius_by_colour = max(
             radius_scan_data,
             key=lambda row: row["colour_similarity"],
         )
 
-        selected_radius_scores = next(
-            row for row in radius_scan_data
-            if row["radius"] == 13
-        )
+        selected_radius_scores = next(row for row in radius_scan_data if row["radius"] == 13)
 
         print(
             f"Best radius by colour similarity: "
@@ -845,10 +831,7 @@ def _(calculate_mosaic_similarity, image):
             f"({best_radius_by_colour['colour_similarity']:.2f}%)"
         )
 
-        print(
-            f"Radius 13 colour similarity: "
-            f"{selected_radius_scores['colour_similarity']:.2f}%"
-        )
+        print(f"Radius 13 colour similarity: {selected_radius_scores['colour_similarity']:.2f}%")
     else:
         print("Upload an image before comparing radii.")
     return (radius_scan_data,)
@@ -859,21 +842,13 @@ def _(mo, radius_scan_data):
     import matplotlib.pyplot as plt
 
     if radius_scan_data:
-        radius_values = [
-            row["radius"] for row in radius_scan_data
-        ]
+        radius_values = [row["radius"] for row in radius_scan_data]
 
-        exact_scores = [
-            row["exact_match"] for row in radius_scan_data
-        ]
+        exact_scores = [row["exact_match"] for row in radius_scan_data]
 
-        approximate_scores = [
-            row["approximate_match"] for row in radius_scan_data
-        ]
+        approximate_scores = [row["approximate_match"] for row in radius_scan_data]
 
-        colour_scores = [
-            row["colour_similarity"] for row in radius_scan_data
-        ]
+        colour_scores = [row["colour_similarity"] for row in radius_scan_data]
 
         radius_chart, radius_axes = plt.subplots(
             1,
@@ -902,9 +877,7 @@ def _(mo, radius_scan_data):
             label="Selected radius: 13",
         )
 
-        radius_axes[0].set_title(
-            "Approximate Match and Colour Similarity"
-        )
+        radius_axes[0].set_title("Approximate Match and Colour Similarity")
         radius_axes[0].set_xlabel("Hexagon radius (pixels)")
         radius_axes[0].set_ylabel("Score (%)")
         radius_axes[0].set_xticks(radius_values)
@@ -950,26 +923,26 @@ def _(mo, radius_scan_data):
 @app.cell(hide_code=True)
 def _(mo, radius_scan_data):
     if radius_scan_data:
-        radius_results_table = mo.vstack([
-            mo.md("### Similarity results for each radius"),
-            mo.ui.table(
-                [
-                    {
-                        "Radius (px)": row["radius"],
-                        "Exact match (%)": round(row["exact_match"], 2),
-                        "Approximate match (%)": round(row["approximate_match"], 2),
-                        "Colour similarity (%)": round(row["colour_similarity"], 2),
-                        "Mean RGB error": round(row["mean_error"], 2),
-                    }
-                    for row in radius_scan_data
-                ],
-                selection=None,
-            ),
-        ])
-    else:
-        radius_results_table = mo.md(
-            "Upload an image to display the results."
+        radius_results_table = mo.vstack(
+            [
+                mo.md("### Similarity results for each radius"),
+                mo.ui.table(
+                    [
+                        {
+                            "Radius (px)": row["radius"],
+                            "Exact match (%)": round(row["exact_match"], 2),
+                            "Approximate match (%)": round(row["approximate_match"], 2),
+                            "Colour similarity (%)": round(row["colour_similarity"], 2),
+                            "Mean RGB error": round(row["mean_error"], 2),
+                        }
+                        for row in radius_scan_data
+                    ],
+                    selection=None,
+                ),
+            ]
         )
+    else:
+        radius_results_table = mo.md("Upload an image to display the results.")
 
     radius_results_table
     return
@@ -992,17 +965,12 @@ def _(comparison_svg, mo, radius_slider, uploaded_file):
 
         download_control = mo.download(
             data=comparison_svg.encode("utf-8"),
-            filename=(
-                f"{original_name}_radius_"
-                f"{radius_slider.value}px.svg"
-            ),
+            filename=(f"{original_name}_radius_{radius_slider.value}px.svg"),
             mimetype="image/svg+xml",
             label=f"Download {original_name} — radius {radius_slider.value}px",
         )
     else:
-        download_control = mo.md(
-            "Upload an image to enable the SVG download."
-        )
+        download_control = mo.md("Upload an image to enable the SVG download.")
 
     download_control
     return
@@ -1023,20 +991,14 @@ def _(comparison_svg, radius_slider):
             print("Upload an image before testing Step 9.")
             return
 
-        test_filename = (
-            f"hexagonal_mosaic_r{radius_slider.value}.svg"
-        )
+        test_filename = f"hexagonal_mosaic_r{radius_slider.value}.svg"
 
         assert test_filename.endswith(".svg")
         assert comparison_svg.startswith("<svg ")
         assert comparison_svg.endswith("</svg>")
         assert "<polygon " in comparison_svg
 
-        print(
-            f"Step 9 tests passed. Ready to download: "
-            f"{test_filename}"
-        )
-
+        print(f"Step 9 tests passed. Ready to download: {test_filename}")
 
     test_svg_download_data()
     return
