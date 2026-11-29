@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
@@ -11,12 +13,17 @@ from PIL import Image
 Point = tuple[float, float]
 RGBColour = tuple[int, int, int]
 
+_SQRT_3 = math.sqrt(3)
+_HEXAGON_OFFSETS = ((2, 0), (1, 1), (-1, 1), (-2, 0), (-1, -1), (1, -1))
+_MIN_GRID_RADIUS = 0.01
+_MAX_GRID_CANDIDATES = 100_000
+
 
 def _validate_radius(radius: float) -> None:
     """Raise ValueError when a radius is not a finite positive number."""
     if isinstance(radius, bool) or not isinstance(radius, int | float):
         raise ValueError("radius must be a positive number")
-    if not math.isfinite(radius) or radius <= 0:
+    if not 0 < radius <= sys.float_info.max:
         raise ValueError("radius must be a finite positive number")
 
 
@@ -42,13 +49,8 @@ def calculate_hexagon_vertices(
     if not math.isfinite(x) or not math.isfinite(y):
         raise ValueError("hexagon centre coordinates must be finite")
 
-    return [
-        (
-            x + radius * math.cos(math.radians(60 * corner)),
-            y + radius * math.sin(math.radians(60 * corner)),
-        )
-        for corner in range(6)
-    ]
+    half_height = (_SQRT_3 / 2) * radius
+    return [(x + (dx / 2) * radius, y + dy * half_height) for dx, dy in _HEXAGON_OFFSETS]
 
 
 def calculate_hexagon_centres(
@@ -60,32 +62,43 @@ def calculate_hexagon_centres(
 
     The SVG viewport clips the parts of boundary hexagons outside the image.
     Extending the grid prevents uncovered gaps along the rectangular borders.
+    The grid requires a radius of at least 0.01 pixels and at most 100,000
+    candidates, including padding.
     """
+    return [
+        (x * (radius / 2), y * (_SQRT_3 * (radius / 2)))
+        for x, y in _hexagon_grid_indices(width, height, radius)
+    ]
+
+
+def _hexagon_grid_indices(width: int, height: int, radius: float) -> Iterator[tuple[int, int]]:
+    """Return centre indices in units of half the radius and half the hexagon height."""
     _validate_radius(radius)
     if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
         raise ValueError("width must be a positive integer")
     if isinstance(height, bool) or not isinstance(height, int) or height <= 0:
         raise ValueError("height must be a positive integer")
 
-    horizontal_step = 1.5 * radius
-    vertical_step = math.sqrt(3) * radius
-    centres: list[Point] = []
-    column = 0
-    x = 0.0
+    if radius < _MIN_GRID_RADIUS:
+        raise ValueError(f"radius must be at least {_MIN_GRID_RADIUS:g} pixels for an SVG grid")
+    if max(width, height, radius) > sys.float_info.max / 4:
+        raise ValueError("image dimensions or radius exceed the finite SVG grid range")
 
-    while x < width + radius:
-        y = -vertical_step
-        if column % 2 == 1:
-            y += vertical_step / 2
+    column_limit = (width / radius + 1) / 1.5
+    row_limit = height / (_SQRT_3 * radius) + 2
+    error = f"radius is too small for this image: grid exceeds {_MAX_GRID_CANDIDATES:,} candidates"
+    if max(column_limit, row_limit) > _MAX_GRID_CANDIDATES:
+        raise ValueError(error)
 
-        while y < height + vertical_step:
-            centres.append((x, y))
-            y += vertical_step
-
-        x += horizontal_step
-        column += 1
-
-    return centres
+    columns = math.ceil(column_limit)
+    rows = (math.ceil(row_limit), math.ceil(row_limit - 0.5))
+    if ((columns + 1) // 2) * rows[0] + (columns // 2) * rows[1] > _MAX_GRID_CANDIDATES:
+        raise ValueError(error)
+    return (
+        (3 * column, 2 * (row - 1) + column % 2)
+        for column in range(columns)
+        for row in range(rows[column % 2])
+    )
 
 
 def _sample_rgb_hexagon(
@@ -93,15 +106,17 @@ def _sample_rgb_hexagon(
     x: float,
     y: float,
     radius: float,
+    *,
+    pixel_offset: float = 0.0,
 ) -> RGBColour | None:
-    """Average in-bounds RGB pixels whose centres lie inside a hexagon."""
-    _validate_radius(radius)
-    half_height = math.sqrt(3) * radius / 2
+    """Average in-bounds RGB samples inside a hexagon."""
+    half_height = _SQRT_3 * (radius / 2)
+    tolerance = radius * 1e-12 if pixel_offset else 0.0
 
-    left = max(0, math.floor(x - radius))
-    right = min(rgb_image.width - 1, math.ceil(x + radius))
-    top = max(0, math.floor(y - half_height))
-    bottom = min(rgb_image.height - 1, math.ceil(y + half_height))
+    left = max(0, math.ceil(x - radius - pixel_offset - tolerance))
+    right = min(rgb_image.width - 1, math.floor(x + radius - pixel_offset + tolerance))
+    top = max(0, math.ceil(y - half_height - pixel_offset - tolerance))
+    bottom = min(rgb_image.height - 1, math.floor(y + half_height - pixel_offset + tolerance))
 
     if left > right or top > bottom:
         return None
@@ -112,17 +127,16 @@ def _sample_rgb_hexagon(
     pixel_count = 0
 
     for pixel_y in range(top, bottom + 1):
-        delta_y = abs(pixel_y - y)
-        if delta_y > half_height:
+        delta_y = abs(pixel_y + pixel_offset - y)
+        if delta_y > half_height + tolerance:
             continue
-        maximum_delta_x = radius - delta_y / math.sqrt(3)
+        maximum_delta_x = radius - delta_y / _SQRT_3 + tolerance
 
         for pixel_x in range(left, right + 1):
-            if abs(pixel_x - x) > maximum_delta_x:
+            if abs(pixel_x + pixel_offset - x) > maximum_delta_x:
                 continue
 
-            # Both callers convert the image to RGB before sampling.
-            red, green, blue = cast(RGBColour, rgb_image.getpixel((pixel_x, pixel_y)))
+            red, green, blue = _rgb_pixel(rgb_image, pixel_x, pixel_y)
             red_total += red
             green_total += green
             blue_total += blue
@@ -138,6 +152,11 @@ def _sample_rgb_hexagon(
     )
 
 
+def _rgb_pixel(rgb_image: Image.Image, x: int, y: int) -> RGBColour:
+    # Callers normalize to RGB before reading pixels.
+    return cast(RGBColour, rgb_image.getpixel((x, y)))
+
+
 def sample_hexagon_colour(
     image: Image.Image,
     x: float,
@@ -146,8 +165,8 @@ def sample_hexagon_colour(
 ) -> RGBColour | None:
     """Sample the average RGB colour of pixels inside a hexagon.
 
-    Pixels outside the image are ignored. ``None`` is returned if the
-    hexagon does not cover any image pixels.
+    This helper samples at integer pixel coordinates for compatibility.
+    It returns ``None`` if no in-bounds sample lies inside the hexagon.
     """
     _validate_radius(radius)
     rgb_image = image.convert("RGB")
@@ -161,7 +180,7 @@ def sample_hexagon_colours(
 ) -> list[tuple[float, float, RGBColour]]:
     """Return each grid centre paired with its average sampled RGB colour.
 
-    Centres whose hexagons do not overlap the source image are omitted.
+    Centres with no in-bounds integer-coordinate samples are omitted.
     The image is converted to RGB once before sampling for efficiency.
     """
     _validate_radius(radius)
@@ -185,6 +204,8 @@ def create_svg_polygon(
     _validate_stroke_width(stroke_width)
     if len(vertices) != 6:
         raise ValueError("a hexagon polygon must have exactly six vertices")
+    if any(not math.isfinite(x) or not math.isfinite(y) for x, y in vertices):
+        raise ValueError("hexagon polygon vertices must be finite")
     if len(colour) != 3 or any(
         isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel <= 255
         for channel in colour
@@ -216,6 +237,31 @@ def assemble_svg(width: int, height: int, polygons: list[str]) -> str:
     return "\n".join([header, *polygons, "</svg>"])
 
 
+def _hexagon_overlaps_canvas(vertices: list[Point], width: int, height: int) -> bool:
+    """Check for a positive-area intersection using the widest visible scanline."""
+    (
+        (right, centre_y),
+        (lower_right, bottom),
+        (lower_left, _),
+        (left, _),
+        (upper_left, top),
+        (upper_right, _),
+    ) = vertices
+    if bottom <= 0 or top >= height:
+        return False
+
+    # The hexagon narrows monotonically away from its centre scanline.
+    if centre_y < 0:
+        fraction = -centre_y / (bottom - centre_y)
+        left += fraction * (lower_left - left)
+        right += fraction * (lower_right - right)
+    elif centre_y > height:
+        fraction = (centre_y - height) / (centre_y - top)
+        left += fraction * (upper_left - left)
+        right += fraction * (upper_right - right)
+    return left < width and right > 0
+
+
 def generate_hexagonal_mosaic_svg(
     image: Image.Image | None,
     radius: float = 13,
@@ -225,31 +271,39 @@ def generate_hexagonal_mosaic_svg(
 
     ``image=None`` is supported for interactive applications and returns
     ``(None, 0)``. A solid-colour, same-colour stroke helps prevent thin
-    rendering seams between adjacent polygons.
+    rendering seams between adjacent polygons. Visible tiles without any source
+    pixel centres use one representative pixel. Grid limits match
+    ``calculate_hexagon_centres``.
     """
     if image is None:
         return None, 0
 
-    _validate_radius(radius)
     _validate_stroke_width(stroke_width)
+    width, height = image.size
+    centres = _hexagon_grid_indices(width, height, radius)
     rgb_image = image.convert("RGB")
-    centres = calculate_hexagon_centres(
-        rgb_image.width,
-        rgb_image.height,
-        radius,
-    )
+    half_radius = radius / 2
+    half_height = _SQRT_3 * half_radius
+    polygons = []
+    for column, row in centres:
+        # Sum lattice indices before scaling so neighbours serialize shared vertices identically.
+        vertices = [
+            (round((column + dx) * half_radius, 3), round((row + dy) * half_height, 3))
+            for dx, dy in _HEXAGON_OFFSETS
+        ]
+        if not _hexagon_overlaps_canvas(vertices, width, height):
+            continue
 
-    colour_samples = sample_hexagon_colours(rgb_image, centres, radius)
-    polygons = [
-        create_svg_polygon(
-            calculate_hexagon_vertices(x, y, radius),
-            colour,
-            stroke_width,
-        )
-        for x, y, colour in colour_samples
-    ]
+        x, y = column * half_radius, row * half_height
+        colour = _sample_rgb_hexagon(rgb_image, x, y, radius, pixel_offset=0.5)
+        if colour is None:
+            # The visible slice nearest the centre contains the closest canvas point.
+            pixel_x = min(width - 1, max(0, math.floor(x)))
+            pixel_y = min(height - 1, max(0, math.floor(y)))
+            colour = _rgb_pixel(rgb_image, pixel_x, pixel_y)
+        polygons.append(create_svg_polygon(vertices, colour, stroke_width))
 
-    return assemble_svg(rgb_image.width, rgb_image.height, polygons), len(polygons)
+    return assemble_svg(width, height, polygons), len(polygons)
 
 
 def convert_png_to_svg(
