@@ -315,12 +315,20 @@ def convert_png_to_svg(
     """Convert an input image to SVG and return the output path.
 
     When ``output_filename`` is omitted, ``file.png`` becomes ``file.svg``.
+    Raise ValueError if the output refers to the same file as the input.
     The input is opened using Pillow and converted to RGB before sampling.
     """
     input_path = Path(input_filename)
     output_path = (
         Path(output_filename) if output_filename is not None else input_path.with_suffix(".svg")
     )
+
+    try:
+        same_file = input_path.samefile(output_path)
+    except FileNotFoundError:
+        same_file = False
+    if same_file:
+        raise ValueError(f"refusing to overwrite the input image: {input_path}")
 
     with Image.open(input_path) as opened_image:
         svg_content, _ = generate_hexagonal_mosaic_svg(
