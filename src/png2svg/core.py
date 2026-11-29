@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import cast
 
 from PIL import Image
 
@@ -120,7 +121,8 @@ def _sample_rgb_hexagon(
             if abs(pixel_x - x) > maximum_delta_x:
                 continue
 
-            red, green, blue = rgb_image.getpixel((pixel_x, pixel_y))
+            # Both callers convert the image to RGB before sampling.
+            red, green, blue = cast(RGBColour, rgb_image.getpixel((pixel_x, pixel_y)))
             red_total += red
             green_total += green
             blue_total += blue

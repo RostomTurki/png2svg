@@ -64,6 +64,25 @@ def test_sample_hexagon_colour_returns_average_for_solid_image() -> None:
     assert sample_hexagon_colour(image, 10, 10, 5) == (200, 40, 15)
 
 
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [(1, 1, (31, 61, 90)), (0, 0, (95, 105, 115))],
+    ids=["interior", "image-corner"],
+)
+def test_sample_hexagon_colour_averages_multicolour_pixels(
+    x: int, y: int, expected: tuple[int, int, int]
+) -> None:
+    image = Image.new("RGB", (3, 3), (255, 255, 255))
+    # At the centre, radius 1.2 includes this cross and excludes the white corners.
+    image.putpixel((1, 0), (10, 20, 30))
+    image.putpixel((0, 1), (20, 40, 60))
+    image.putpixel((1, 1), (30, 60, 90))
+    image.putpixel((2, 1), (40, 80, 120))
+    image.putpixel((1, 2), (53, 104, 151))
+
+    assert sample_hexagon_colour(image, x, y, radius=1.2) == expected
+
+
 def test_sample_hexagon_colour_ignores_pixels_outside_image() -> None:
     image = Image.new("RGB", (4, 4), (12, 34, 56))
 
