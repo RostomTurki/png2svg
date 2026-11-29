@@ -1,6 +1,7 @@
 """Unit tests for the png2svg core library."""
 
 import math
+from collections import Counter
 from itertools import pairwise
 from pathlib import Path
 from xml.etree import ElementTree
@@ -8,6 +9,7 @@ from xml.etree import ElementTree
 import pytest
 from PIL import Image
 
+import png2svg
 from png2svg.core import (
     assemble_svg,
     calculate_hexagon_centres,
@@ -192,7 +194,13 @@ def test_hexagonal_svg_covers_viewport_without_stroke(
         assert all(math.isfinite(value) for vertex in vertices for value in vertex)
         outlines.append(vertices)
 
-    # Check the union of the serialized fills at the borders, vertex heights and between them.
+    assert_viewport_covered(outlines, width, height)
+
+
+def assert_viewport_covered(
+    outlines: list[list[tuple[float, ...]]], width: int, height: int, *, disjoint: bool = False
+) -> None:
+    # Check the serialized fills at the borders, vertex heights and between them.
     levels = sorted(
         {0.0, float(height)} | {y for outline in outlines for _, y in outline if 0 < y < height}
     )
@@ -215,6 +223,8 @@ def test_hexagonal_svg_covers_viewport_without_stroke(
             if right < 0 or left > width:
                 continue
             assert left <= covered_to + 1e-9, f"gap at x={covered_to}, y={y}"
+            if disjoint and y not in levels and min(width, right) > max(0, left):
+                assert max(0, left) >= min(width, covered_to) - 1e-9
             covered_to = max(covered_to, right)
         assert covered_to >= width - 1e-9, f"right edge uncovered at y={y}"
 
@@ -296,3 +306,126 @@ def test_sample_hexagon_colours_returns_centres_and_colours() -> None:
     samples = sample_hexagon_colours(image, centres, radius=3)
 
     assert samples == [(10.0, 10.0, (100, 110, 120))]
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "size"),
+    [(7, 3, 1.25), (3, 7, 2.5), (5, 5, 1.001), (1, 9, 0.75), (1, 1, 0.5), (1, 1, 20)],
+    ids=["landscape", "portrait", "square", "narrow", "subpixel", "oversized"],
+)
+def test_triangle_geometry(width: int, height: int, size: float) -> None:
+    image = Image.new("RGB", (width, height), (10, 20, 30))
+    svg, count = png2svg.generate_triangular_mosaic_svg(image, size, stroke_width=0)
+
+    assert svg is not None
+    root = ElementTree.fromstring(svg)
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert root.attrib == {
+        "width": str(width),
+        "height": str(height),
+        "viewBox": f"0 0 {width} {height}",
+    }
+    assert count == len(root) > 0
+    if size == 20:
+        assert count == 2
+    outlines = []
+    orientations = set()
+    edges = Counter()
+    for polygon in root:
+        assert polygon.tag == "{http://www.w3.org/2000/svg}polygon"
+        assert polygon.attrib["fill"] == "rgb(10,20,30)"
+        assert polygon.attrib["stroke-width"] == "0"
+        vertices = [
+            tuple(map(float, point.split(","))) for point in polygon.attrib["points"].split()
+        ]
+        assert len(vertices) == 3
+        outlines.append(vertices)
+        ys = Counter(y for _, y in vertices)
+        base = next(y for y, occurrences in ys.items() if occurrences == 2)
+        orientations.add(base == min(ys))
+        for a, b in pairwise([*vertices, vertices[0]]):
+            assert math.dist(a, b) == pytest.approx(size, abs=0.002)
+            edges[tuple(sorted((a, b)))] += 1
+    assert orientations == {True, False}
+    assert max(edges.values()) == 2
+    if size < height and width > size:
+        assert any(a[1] == b[1] and n == 2 for (a, b), n in edges.items())
+    assert_viewport_covered(outlines, width, height, disjoint=True)
+
+
+def test_triangles_average_only_pixel_centres_inside_the_tile() -> None:
+    image = Image.new("RGB", (3, 2), (255, 255, 255))
+    image.putpixel((0, 0), (10, 21, 30))
+    image.putpixel((1, 0), (50, 61, 90))
+    svg, _ = png2svg.generate_triangular_mosaic_svg(image, side_length=2, stroke_width=0.75)
+
+    assert svg is not None
+    tile = next(
+        p
+        for p in ElementTree.fromstring(svg)
+        if set(p.attrib["points"].split()) == {"0.000,0.000", "2.000,0.000", "1.000,1.732"}
+    )
+    assert tile.attrib["fill"] == "rgb(30,41,60)"
+    assert tile.attrib["stroke-width"] == "0.75"
+
+
+def test_triangles_colour_sample_free_boundary_and_normalize_rgba() -> None:
+    image = Image.new("RGBA", (2, 1), (10, 20, 30, 255))
+    image.putpixel((1, 0), (110, 120, 130, 0))
+    svg, _ = png2svg.generate_triangular_mosaic_svg(image, side_length=0.5)
+
+    assert svg is not None
+    # This right-edge tile is visible but contains neither source pixel centre.
+    tile = next(
+        p
+        for p in ElementTree.fromstring(svg)
+        if set(p.attrib["points"].split()) == {"1.750,0.433", "2.000,0.000", "2.250,0.433"}
+    )
+    assert tile.attrib["fill"] == "rgb(110,120,130)"
+
+
+def test_triangle_fallback_on_integer_base_uses_pixel_on_visible_side() -> None:
+    image = Image.new("RGB", (1, 2), (10, 20, 30))
+    image.putpixel((0, 1), (110, 120, 130))
+    svg, _ = png2svg.generate_triangular_mosaic_svg(image, side_length=2 / math.sqrt(3))
+
+    assert svg is not None
+    tile = next(
+        p
+        for p in ElementTree.fromstring(svg)
+        if set(p.attrib["points"].split()) == {"-0.577,1.000", "0.577,1.000", "0.000,0.000"}
+    )
+    assert tile.attrib["fill"] == "rgb(10,20,30)"
+
+
+@pytest.mark.parametrize("size", [0, -1, float("nan"), float("inf"), True, 0.005, 0.05])
+def test_triangle_rejects_invalid_or_excessive_size(size: float) -> None:
+    with pytest.raises(ValueError, match="side length"):
+        png2svg.generate_triangular_mosaic_svg(Image.new("RGB", (30, 30)), size)
+
+
+def test_mosaic_api_dispatch() -> None:
+    image = Image.new("RGB", (3, 2))
+    assert png2svg.generate_mosaic_svg(image) == generate_hexagonal_mosaic_svg(image)
+    assert png2svg.generate_mosaic_svg(image, geometry="triangle", size=4) == (
+        png2svg.generate_triangular_mosaic_svg(image, side_length=4)
+    )
+    assert png2svg.generate_mosaic_svg(None, geometry="triangle") == (None, 0)
+    assert png2svg.generate_triangular_mosaic_svg(None) == (None, 0)
+    with pytest.raises(ValueError, match="geometry"):
+        png2svg.generate_mosaic_svg(image, geometry="square")
+
+
+def test_path_api_selects_triangle_with_legacy_positional_options(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    Image.new("RGB", (3, 2)).save(source)
+
+    output = png2svg.convert_png_to_svg(source, None, 4, 0, geometry="triangle")
+
+    assert output == source.with_suffix(".svg")
+    assert all(len(p.attrib["points"].split()) == 3 for p in ElementTree.parse(output).getroot())
+
+
+def test_polygon_serializer_rejects_unsupported_vertex_count() -> None:
+    with pytest.raises(ValueError, match="vertices"):
+        create_svg_polygon([(0, 0)] * 4, (0, 0, 0))

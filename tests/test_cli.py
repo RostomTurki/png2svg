@@ -23,6 +23,7 @@ def test_parser_defaults() -> None:
 
     assert args.input == Path("source image.png")
     assert args.output is None
+    assert args.geometry == "hexagon"
     assert args.size == 13
     assert args.stroke_width == 1.2
 
@@ -79,6 +80,29 @@ def test_main_requires_input(
 
     assert exc.value.code == 2
     assert "INPUT" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("geometry", "vertices"), [("hexagon", 6), ("triangle", 3)])
+def test_main_accepts_explicit_geometry(
+    source_png: Path, monkeypatch: pytest.MonkeyPatch, geometry: str, vertices: int
+) -> None:
+    monkeypatch.setattr(
+        "sys.argv", ["png2svg", str(source_png), "--geometry", geometry, "--size", "4"]
+    )
+    main()
+    root = ElementTree.parse(source_png.with_suffix(".svg")).getroot()
+    assert len(root) > 0
+    assert all(len(tile.attrib["points"].split()) == vertices for tile in root)
+
+
+def test_main_rejects_invalid_geometry(
+    source_png: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["png2svg", str(source_png), "--geometry", "square"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -195,6 +219,6 @@ def test_package_main_forwards_help(
     assert exc.value.code == 0
     captured = capsys.readouterr()
     assert "usage: png2svg" in captured.out
-    for option in ("INPUT", "--output", "--size", "--stroke-width"):
+    for option in ("INPUT", "--output", "--geometry", "--size", "--stroke-width"):
         assert option in captured.out
     assert not captured.err

@@ -39,20 +39,25 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(Image, image_file, io, mo):
+    image = None
+    uploaded_file = None
     if image_file.value:
         uploaded_file = image_file.value[0]
 
-        image = Image.open(io.BytesIO(uploaded_file.contents)).convert("RGB")
-
-        result = mo.vstack(
-            [
-                mo.md(f"**File name:** `{getattr(uploaded_file, 'name', 'Uploaded image')}`"),
-                mo.md(f"**Dimensions:** {image.width} × {image.height} pixels"),
-                mo.image(image, width=600),
-            ]
-        )
+        try:
+            with Image.open(io.BytesIO(uploaded_file.contents)) as _source:
+                image = _source.convert("RGB")
+        except (OSError, Image.DecompressionBombError):
+            result = mo.md("This file could not be opened as an image.")
+        else:
+            result = mo.vstack(
+                [
+                    mo.md(f"**File name:** `{uploaded_file.name}`"),
+                    mo.md(f"**Dimensions:** {image.width} × {image.height} pixels"),
+                    mo.image(image, width=600),
+                ]
+            )
     else:
-        image = None
         result = mo.md("Upload an image to see its preview.")
 
     result
@@ -259,7 +264,7 @@ def _(mo):
 
 
 @app.function(hide_code=True)
-def create_svg_polygon(vertices, colour):
+def create_svg_polygon(vertices, colour, stroke_width=1.2):
     """Create an SVG polygon without visible gaps between hexagons."""
 
     points = " ".join(f"{x:.6f},{y:.6f}" for x, y in vertices)
@@ -271,7 +276,7 @@ def create_svg_polygon(vertices, colour):
         f'<polygon points="{points}" '
         f'fill="{fill}" '
         f'stroke="{fill}" '
-        f'stroke-width="1.2" '
+        f'stroke-width="{stroke_width:g}" '
         f'stroke-linejoin="round"/>'
     )
 
@@ -368,7 +373,7 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(calculate_hexagon_centres, calculate_hexagon_vertices):
-    def generate_hexagonal_mosaic_svg(image, radius):
+    def generate_hexagonal_mosaic_svg(image, radius, stroke_width=1.2):
         """Generate an SVG mosaic for a given hexagon radius."""
 
         if image is None:
@@ -397,6 +402,7 @@ def _(calculate_hexagon_centres, calculate_hexagon_vertices):
             polygon = create_svg_polygon(
                 vertices,
                 colour,
+                stroke_width,
             )
 
             svg_polygons.append(polygon)
@@ -914,9 +920,10 @@ def _(mo, radius_scan_data):
         radius_axes[1].legend()
 
         radius_chart.tight_layout()
-        radius_chart
+        _chart_output = radius_chart
     else:
-        mo.md("Upload an image to generate the radius comparison chart.")
+        _chart_output = mo.md("Upload an image to generate the radius comparison chart.")
+    _chart_output
     return
 
 
@@ -1005,7 +1012,130 @@ def _(comparison_svg, radius_slider):
 
 
 @app.cell
-def _():
+def _(mo):
+    mo.md(r"""
+    ## Follow-up experiment — image dimensions, colour averages and edges
+
+    This experiment was added after the package implementation. The original
+    steps above still use one rounded and clamped centre pixel per hexagon.
+
+    A flat-top grid can cover any rectangle by extending its staggered columns
+    beyond the canvas. With radius $r$, a horizontal slice at distance $d$
+    from the centre has half-width $r-d/\sqrt{3}$ for
+    $d\leq\sqrt{3}r/2$. This lets us test both pixel centres and whether a tile
+    intersects the canvas. A visible sliver can contain no pixel centres, so
+    it takes the colour of the pixel nearest the tile centre.
+
+    Try a narrow canvas or a 1×1 image at radius 0.5. The zero-width stroke
+    lets you inspect the fills directly. The SVG viewport crops the partial tiles.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    follow_width = mo.ui.slider(1, 30, value=9, label="Width")
+    follow_height = mo.ui.slider(1, 30, value=5, label="Height")
+    follow_radius = mo.ui.slider(0.5, 12, step=0.25, value=2.5, label="Radius")
+    mo.hstack([follow_width, follow_height, follow_radius])
+    return follow_height, follow_radius, follow_width
+
+
+@app.cell
+def _(calculate_hexagon_centres, calculate_hexagon_vertices, math):
+    def area_sampled_hexagons(image, radius):
+        """Small-canvas version of the sampling experiment."""
+        tiles = []
+        fallback_count = 0
+        for x, y in calculate_hexagon_centres(image.width, image.height, radius):
+            nearest_x = min(image.width, max(0, x))
+            nearest_y = min(image.height, max(0, y))
+            half_height = math.sqrt(3) * radius / 2
+            dy = abs(nearest_y - y)
+            if dy >= half_height or abs(nearest_x - x) >= radius - dy / math.sqrt(3):
+                continue
+
+            samples = []
+            for py in range(image.height):
+                dy = abs(py + 0.5 - y)
+                if dy <= half_height:
+                    for px in range(image.width):
+                        if abs(px + 0.5 - x) <= radius - dy / math.sqrt(3):
+                            samples.append(image.getpixel((px, py)))
+
+            if not samples:
+                px = min(image.width - 1, math.floor(nearest_x))
+                py = min(image.height - 1, math.floor(nearest_y))
+                samples.append(image.getpixel((px, py)))
+                fallback_count += 1
+            colour = tuple(
+                round(sum(channel) / len(samples)) for channel in zip(*samples, strict=True)
+            )
+            tiles.append((calculate_hexagon_vertices(x, y, radius), colour))
+        return tiles, fallback_count
+
+    return (area_sampled_hexagons,)
+
+
+@app.cell
+def _(Image, area_sampled_hexagons):
+    _tiny = Image.new("RGB", (1, 1), (12, 34, 56))
+    _tiles, _fallbacks = area_sampled_hexagons(_tiny, 0.5)
+    assert len(_tiles) == 4 and _fallbacks == 3
+    assert all(colour == (12, 34, 56) for _, colour in _tiles)
+    return
+
+
+@app.cell
+def _(
+    Image,
+    area_sampled_hexagons,
+    follow_height,
+    follow_radius,
+    follow_width,
+    generate_hexagonal_mosaic_svg,
+    mo,
+):
+    from png2svg import generate_hexagonal_mosaic_svg as package_hexagons
+
+    _canvas = Image.new("RGB", (follow_width.value, follow_height.value))
+    for _y in range(_canvas.height):
+        for _x in range(_canvas.width):
+            _canvas.putpixel((_x, _y), (255 * (_x % 2), 255 * (_y % 2), 255 * ((_x + _y) % 2)))
+    _radius = follow_radius.value
+    _before, _ = generate_hexagonal_mosaic_svg(_canvas, _radius, stroke_width=0)
+    _panels = [
+        mo.vstack(
+            [
+                mo.md("Original centre sampling"),
+                mo.Html(_before.replace("<svg ", '<svg style="width:100%;height:auto" ', 1)),
+            ]
+        )
+    ]
+    for _trial in (_radius, _radius * 2):
+        _tiles, _fallbacks = area_sampled_hexagons(_canvas, _trial)
+        _svg = assemble_svg(
+            _canvas.width,
+            _canvas.height,
+            [create_svg_polygon(v, c, stroke_width=0) for v, c in _tiles],
+        )
+        _package_svg, _package_count = package_hexagons(_canvas, _trial, stroke_width=0)
+        _panels.append(
+            mo.vstack(
+                [
+                    mo.md(
+                        f"**Radius {_trial:g}** · {len(_tiles)} tiles · "
+                        f"{_fallbacks} fallback colours"
+                    ),
+                    mo.Html(_svg.replace("<svg ", '<svg style="width:100%;height:auto" ', 1)),
+                    mo.md(f"Package reference · {_package_count} tiles"),
+                    mo.Html(
+                        _package_svg.replace("<svg ", '<svg style="width:100%;height:auto" ', 1)
+                    ),
+                ]
+            )
+        )
+    mo.hstack(_panels, widths="equal", align="start")
     return
 
 
