@@ -8,11 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "cairosvg>=2.9.1",
-    "marimo>=0.25.2",
-    "matplotlib>=3.11.2",
-    "numpy>=2.5.4",
-    "pillow>=13.0.0",
+    "pillow>=12.2.0",
 ]
 
 [project.scripts]
@@ -29,6 +25,17 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.2",
 ]
+notebooks = [
+    "marimo>=0.25.2",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.4",
+]
+
+[tool.uv]
+default-groups = ["dev", "notebooks"]
+
+[tool.marimo.runtime]
+pythonpath = ["src"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
