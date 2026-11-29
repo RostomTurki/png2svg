@@ -12,9 +12,15 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the PNG2SVG argument parser."""
     parser = argparse.ArgumentParser(
         prog="png2svg",
-        description="Convert a PNG image to a hexagonal SVG mosaic.",
+        description="Convert a PNG image to a hexagonal or triangular SVG mosaic.",
     )
     parser.add_argument("input", metavar="INPUT", type=Path, help="Path to the source PNG")
+    parser.add_argument(
+        "--geometry",
+        choices=("hexagon", "triangle"),
+        default="hexagon",
+        help="Mosaic tile geometry (default: %(default)s)",
+    )
     parser.add_argument(
         "-o",
         "--output",
@@ -25,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--size",
         type=float,
         default=13.0,
-        help="Hexagon radius in pixels (default: %(default)g)",
+        help="Hexagon circumradius or triangle side length in pixels (default: %(default)g)",
     )
     parser.add_argument(
         "--stroke-width",
@@ -46,6 +52,7 @@ def main() -> None:
             args.output,
             radius=args.size,
             stroke_width=args.stroke_width,
+            geometry=args.geometry,
         )
     except (OSError, ValueError, DecompressionBombError) as error:
         parser.exit(1, f"{parser.prog}: error: {error}\n")
