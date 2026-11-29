@@ -1,8 +1,21 @@
 """Public conversion API for PNG2SVG."""
 
-from png2svg.core import convert_png_to_svg, generate_hexagonal_mosaic_svg
+from png2svg.core import (
+    Geometry,
+    convert_png_to_svg,
+    generate_hexagonal_mosaic_svg,
+    generate_mosaic_svg,
+    generate_triangular_mosaic_svg,
+)
 
-__all__ = ["convert_png_to_svg", "generate_hexagonal_mosaic_svg", "main"]
+__all__ = [
+    "Geometry",
+    "convert_png_to_svg",
+    "generate_hexagonal_mosaic_svg",
+    "generate_mosaic_svg",
+    "generate_triangular_mosaic_svg",
+    "main",
+]
 
 
 def main() -> None:
