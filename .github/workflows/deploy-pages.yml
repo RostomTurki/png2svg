@@ -28,16 +28,26 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
-        run: uv sync --all-groups
+        run: uv sync --locked --all-groups
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
 
       - name: Check WASM compatibility
-        run: uv run marimo check notebooks/fibonacci_explorer.py --select MW
+        run: uv run --locked marimo check notebooks/converter_explorer.py --select MW --strict
 
       - name: Export notebook to WASM-powered HTML
-        run: uv run marimo export html-wasm notebooks/fibonacci_explorer.py -o site --mode run
+        run: uv run --locked marimo export html-wasm notebooks/converter_explorer.py -o site --mode run --no-sandbox
+
+      - name: Verify Pages output
+        shell: bash
+        run: |
+          test -s site/index.html
+          test -d site/assets
+          compgen -G 'site/public/wheels/png2svg-*.whl' > /dev/null
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: site
 

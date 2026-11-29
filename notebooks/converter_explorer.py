@@ -1,3 +1,7 @@
+# /// script
+# dependencies = ["pillow==12.2.0"]
+# ///
+
 import marimo
 
 __generated_with = "0.25.2"
